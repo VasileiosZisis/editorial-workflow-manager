@@ -57,6 +57,7 @@ function ediworman_uninstall_cleanup_site() {
 	delete_post_meta_by_key( '_ediworman_required_total_cache' );
 	delete_post_meta_by_key( '_ediworman_required_done_cache' );
 	delete_post_meta_by_key( '_ediworman_readiness_cache' );
+	delete_post_meta_by_key( '_ediworman_failed_requirements_cache' );
 
 	// Remove onboarding dismissal flags.
 	delete_metadata( 'user', 0, 'ediworman_quickstart_dismissed_version', '', true );

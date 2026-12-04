@@ -9,10 +9,16 @@
 
 .ediworman-missing-items summary:focus-visible,
 #ediworman-recalculate-all:focus-visible,
-.ediworman-readiness-summary a:focus-visible {
+.ediworman-readiness-summary a:focus-visible,
+.ediworman-failure-counts a:focus-visible,
+#ediworman-failed-requirement-filter:focus-visible {
   border-radius: 2px;
   outline: 2px solid #3858e9;
   outline-offset: 2px;
+}
+
+#ediworman-failed-requirement-filter {
+  max-width: 20rem;
 }
 
 .ediworman-missing-items ul {

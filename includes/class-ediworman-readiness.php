@@ -17,6 +17,9 @@ class EDIWORMAN_Readiness {
 	const REQUIRED_TOTAL_CACHE_META = '_ediworman_required_total_cache';
 	const REQUIRED_DONE_CACHE_META  = '_ediworman_required_done_cache';
 	const READINESS_CACHE_META      = '_ediworman_readiness_cache';
+	const FAILURE_CACHE_META        = '_ediworman_failed_requirements_cache';
+	const FAILURE_CACHE_PREFIX      = 'v1|';
+	const FAILURE_CACHE_PENDING     = 'pending';
 
 	const READINESS_READY      = 'ready';
 	const READINESS_INCOMPLETE = 'incomplete';
@@ -144,6 +147,7 @@ class EDIWORMAN_Readiness {
 	 */
 	public static function get_cache_meta_keys() {
 		return array(
+			self::FAILURE_CACHE_META,
 			self::REQUIRED_TOTAL_CACHE_META,
 			self::REQUIRED_DONE_CACHE_META,
 			self::READINESS_CACHE_META,
@@ -379,6 +383,45 @@ class EDIWORMAN_Readiness {
 	}
 
 	/**
+	 * Return the currently selectable failed requirements grouped by source.
+	 *
+	 * @param string $post_type Post type slug.
+	 * @return array{automatic:array<string,string>,manual:array<string,string>}
+	 */
+	public static function get_failure_filter_options( $post_type ) {
+		$options  = array( 'automatic' => array(), 'manual' => array() );
+		$template = self::get_template_data_for_post_type( $post_type );
+		if ( null === $template ) {
+			return $options;
+		}
+
+		$template_id = $template['template_id'];
+		foreach ( EDIWORMAN_Automatic_Requirements::get_enabled_rule_labels( $template['automatic_requirements'], $post_type ) as $id => $label ) {
+			$options['automatic'][ self::get_failure_key( $template_id, 'automatic', $id ) ] = $label;
+		}
+
+		$labels = array_count_values( array_column( $template['items'], 'label' ) );
+		foreach ( $template['items'] as $index => $item ) {
+			if ( ! $item['required'] ) {
+				continue;
+			}
+
+			$label = $item['label'];
+			if ( '' !== $item['id'] && $labels[ $label ] > 1 ) {
+				$label = sprintf(
+					/* translators: 1: checklist item label, 2: position in the checklist. */
+					__( '%1$s (item %2$s)', 'editorial-workflow-manager' ),
+					$label,
+					number_format_i18n( $index + 1 )
+				);
+			}
+			$options['manual'][ self::get_manual_failure_key( $template_id, $item ) ] = $label;
+		}
+
+		return $options;
+	}
+
+	/**
 	 * Return readiness for a post, using cache when present.
 	 *
 	 * @param int  $post_id     Content post ID.
@@ -388,7 +431,7 @@ class EDIWORMAN_Readiness {
 	 */
 	public static function get_readiness_for_post( $post_id, $use_cache = true, $write_cache = true ) {
 		$post_id = absint( $post_id );
-		if ( $post_id <= 0 ) {
+		if ( $post_id <= 0 || ! self::is_cacheable_post_type( get_post_type( $post_id ) ) ) {
 			return null;
 		}
 
@@ -399,20 +442,16 @@ class EDIWORMAN_Readiness {
 			}
 		}
 
-		$readiness = self::calculate_readiness_for_post( $post_id );
-		if ( null === $readiness ) {
-			if ( $write_cache ) {
-				self::clear_cache_for_post( $post_id );
-			}
-
+		$evaluation = $write_cache ? self::evaluate_and_cache_post( $post_id ) : self::evaluate_post_requirements( $post_id );
+		if ( null === $evaluation ) {
 			return null;
 		}
 
-		if ( $write_cache ) {
-			self::write_cache_for_post( $post_id, $readiness );
-		}
-
-		return $readiness;
+		return array(
+			'required_total' => $evaluation['required_total'],
+			'required_done'  => $evaluation['required_done'],
+			'readiness'      => $evaluation['readiness'],
+		);
 	}
 
 	/**
@@ -619,31 +658,27 @@ class EDIWORMAN_Readiness {
 	}
 
 	/**
-	 * Calculate readiness for a post without reading cache.
-	 *
-	 * @param int $post_id Content post ID.
-	 * @return array{required_total:int,required_done:int,readiness:string}|null
-	 */
-	private static function calculate_readiness_for_post( $post_id ) {
-		$evaluation = self::evaluate_readiness_for_post( $post_id );
-		if ( null === $evaluation ) {
-			return null;
-		}
-
-		return array(
-			'required_total' => $evaluation['required_total'],
-			'required_done'  => $evaluation['required_done'],
-			'readiness'      => $evaluation['readiness'],
-		);
-	}
-
-	/**
-	 * Evaluate readiness and missing required labels from one shared item walk.
+	 * Evaluate readiness and missing required labels without reading cache.
 	 *
 	 * @param int $post_id Content post ID.
 	 * @return array{required_total:int,required_done:int,readiness:string,missing_required_labels:array<int,string>}|null
 	 */
 	public static function evaluate_readiness_for_post( $post_id ) {
+		$evaluation = self::evaluate_post_requirements( $post_id );
+		if ( null !== $evaluation ) {
+			unset( $evaluation['failure_keys'] );
+		}
+
+		return $evaluation;
+	}
+
+	/**
+	 * Collect readiness, failure labels, and failure keys in one evaluation.
+	 *
+	 * @param int $post_id Content post ID.
+	 * @return array{required_total:int,required_done:int,readiness:string,missing_required_labels:array<int,string>,failure_keys:array<int,string>}|null
+	 */
+	private static function evaluate_post_requirements( $post_id ) {
 		$post_id   = absint( $post_id );
 		$post_type = get_post_type( $post_id );
 		if ( ! self::is_cacheable_post_type( $post_type ) ) {
@@ -660,6 +695,8 @@ class EDIWORMAN_Readiness {
 		$required_total   = 0;
 		$required_done    = 0;
 		$missing_labels   = array();
+		$failure_keys     = array();
+		$template_id      = $template_data['template_id'];
 
 		foreach ( $template_data['items'] as $item ) {
 			if ( false === $item['required'] ) {
@@ -678,6 +715,7 @@ class EDIWORMAN_Readiness {
 			}
 
 			$missing_labels[] = $item['label'];
+			$failure_keys[]   = self::get_manual_failure_key( $template_id, $item );
 		}
 
 		$automatic_results = EDIWORMAN_Automatic_Requirements::evaluate_post(
@@ -704,6 +742,7 @@ class EDIWORMAN_Readiness {
 			}
 
 			$missing_labels[] = $missing_label;
+			$failure_keys[]   = self::get_failure_key( $template_id, 'automatic', $automatic_result['id'] );
 		}
 
 		$readiness = $required_done >= $required_total ? self::READINESS_READY : self::READINESS_INCOMPLETE;
@@ -713,7 +752,33 @@ class EDIWORMAN_Readiness {
 			'required_done'  => $required_done,
 			'readiness'      => $readiness,
 			'missing_required_labels' => $missing_labels,
+			'failure_keys'   => array_unique( $failure_keys ),
 		);
+	}
+
+	/**
+	 * Map v2 UUIDs and legacy label-based check states to queue keys.
+	 *
+	 * @param int   $template_id Template post ID.
+	 * @param array $item        Normalized checklist item.
+	 * @return string
+	 */
+	private static function get_manual_failure_key( $template_id, $item ) {
+		return '' === $item['id']
+			? self::get_failure_key( $template_id, 'legacy', $item['label'] )
+			: self::get_failure_key( $template_id, 'v2', $item['id'] );
+	}
+
+	/**
+	 * Scope a delimiter-safe key to one template and requirement.
+	 *
+	 * @param int    $template_id Template post ID.
+	 * @param string $kind        Requirement source.
+	 * @param string $id          Rule ID, UUID, or legacy label.
+	 * @return string
+	 */
+	private static function get_failure_key( $template_id, $kind, $id ) {
+		return hash( 'sha256', $template_id . ':' . $kind . ':' . $id );
 	}
 
 	/**
@@ -763,6 +828,83 @@ class EDIWORMAN_Readiness {
 		update_post_meta( $post_id, self::REQUIRED_TOTAL_CACHE_META, absint( $readiness['required_total'] ?? 0 ) );
 		update_post_meta( $post_id, self::REQUIRED_DONE_CACHE_META, absint( $readiness['required_done'] ?? 0 ) );
 		update_post_meta( $post_id, self::READINESS_CACHE_META, self::sanitize_readiness_cache_value( $readiness['readiness'] ?? '' ) );
+	}
+
+	/**
+	 * Evaluate and store readiness, retrying once if a newer refresh overtakes the write.
+	 *
+	 * @param int $post_id Content post ID.
+	 * @return array|null
+	 */
+	private static function evaluate_and_cache_post( $post_id ) {
+		for ( $attempt = 0; $attempt < 2; ++$attempt ) {
+			// Reserve a row before evaluating. The newest reservation owns failure coverage.
+			$cache_id   = add_post_meta( $post_id, self::FAILURE_CACHE_META, self::FAILURE_CACHE_PENDING );
+			if ( ! $cache_id ) {
+				delete_post_meta( $post_id, self::FAILURE_CACHE_META );
+			}
+			$evaluation = self::evaluate_post_requirements( $post_id );
+			if ( null === $evaluation ) {
+				self::clear_cache_for_post( $post_id );
+				return null;
+			}
+
+			self::write_cache_for_post( $post_id, $evaluation );
+			if ( ! $cache_id || self::publish_failure_snapshot( $post_id, $cache_id, $evaluation['failure_keys'] ) ) {
+				return $evaluation;
+			}
+
+			// Rules can depend on templates, terms, options, and other posts in this request's cache.
+			if ( ! wp_cache_flush_runtime() ) {
+				break;
+			}
+		}
+
+		// If writers still overlap, let the next normal refresh fill the aggregate cache.
+		delete_post_meta( $post_id, self::READINESS_CACHE_META );
+		return null;
+	}
+
+	/**
+	 * Publish this calculation's failures without replacing a newer calculation.
+	 *
+	 * @param int      $post_id  Content post ID.
+	 * @param int      $cache_id Reserved post meta ID.
+	 * @param string[] $failures Exact failure keys.
+	 * @return bool Whether this snapshot is still current.
+	 */
+	private static function publish_failure_snapshot( $post_id, $cache_id, $failures ) {
+		global $wpdb;
+
+		// The prefix alone records a calculated post with zero failures.
+		$snapshot = self::FAILURE_CACHE_PREFIX;
+		if ( ! empty( $failures ) ) {
+			$snapshot .= implode( '|', $failures ) . '|';
+		}
+		if ( ! update_metadata_by_mid( 'post', $cache_id, $snapshot ) ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete superseded reservations without touching any newer writer.
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s AND meta_id < %d",
+				$post_id,
+				self::FAILURE_CACHE_META,
+				$cache_id
+			)
+		);
+		wp_cache_delete( $post_id, 'post_meta' );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the current reservation across concurrent PHP requests.
+		$latest_cache_id = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT MAX(meta_id) FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s",
+				$post_id,
+				self::FAILURE_CACHE_META
+			)
+		);
+		return $cache_id === (int) $latest_cache_id;
 	}
 
 	/**

@@ -23,7 +23,7 @@ The Free boundary includes both current functionality and the planned additions 
 | Reusable templates, required/optional items, helper text, reference links, duplication, and starter templates | Free | The complete manual-checklist workflow is the product foundation. |
 | Gutenberg checklist state, pre-publish guidance, onboarding, accessibility, feedback links, and dismissible review prompts | Free | Adoption and everyday usability should not require an add-on. |
 | Readiness column, exact filters, missing-item details, recalculation, and dashboard summary | Free | Managers need visibility into the same readiness result authors see. |
-| Filtering and counts by failed automatic requirement or incomplete manual item | Free | Managers can turn readiness findings into a work queue. |
+| Filtering and counts by failed automatic requirement or incomplete required manual item | Free | Managers can turn readiness findings into a work queue. |
 | Manual check reconfirmation after material content changes | Free | Editors can tell when prior checks need another review. |
 | Featured image, excerpt, and basic image alternative-text coverage | Free | Common publishing standards belong in baseline validation. |
 | Minimum and maximum title and excerpt length | Free | Ordinary character limits fit baseline editorial validation. |

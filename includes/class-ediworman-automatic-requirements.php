@@ -389,11 +389,7 @@ class EDIWORMAN_Automatic_Requirements {
 			$taxonomy_rest_fields[ $taxonomy ] = $object && $object->show_in_rest ? ( $object->rest_base ? $object->rest_base : $object->name ) : null;
 		}
 
-		foreach ( self::get_rule_keys() as $rule_key ) {
-			if ( empty( $config[ $rule_key ]['enabled'] ) || ! self::is_rule_applicable( $rule_key, $post_type, $taxonomies ) ) {
-				continue;
-			}
-
+		foreach ( self::get_enabled_applicable_rule_keys( $config, $post_type, $taxonomies ) as $rule_key ) {
 			$definition = EDIWORMAN_Rule_Registry::get_rule( $rule_key );
 			if ( ! $definition ) {
 				continue;
@@ -471,11 +467,7 @@ class EDIWORMAN_Automatic_Requirements {
 		$taxonomies = self::get_supported_taxonomies( $post_type );
 		$results    = array();
 
-		foreach ( self::get_rule_keys() as $rule_key ) {
-			if ( empty( $config[ $rule_key ]['enabled'] ) || ! self::is_rule_applicable( $rule_key, $post_type, $taxonomies ) ) {
-				continue;
-			}
-
+		foreach ( self::get_enabled_applicable_rule_keys( $config, $post_type, $taxonomies ) as $rule_key ) {
 			$result = EDIWORMAN_Rule_Registry::evaluate( $rule_key, $post_id, $config[ $rule_key ] );
 			if ( EDIWORMAN_Rule_Registry::STATUS_NOT_APPLICABLE === $result['status'] ) {
 				continue;
@@ -486,6 +478,39 @@ class EDIWORMAN_Automatic_Requirements {
 		}
 
 		return $results;
+	}
+
+	/**
+	 * Return labels for enabled checks that can apply to a mapped post type.
+	 *
+	 * @param array  $config    Normalized template configuration.
+	 * @param string $post_type Post type slug.
+	 * @return array<string,string>
+	 */
+	public static function get_enabled_rule_labels( $config, $post_type ) {
+		$labels = array();
+		$taxonomies = self::get_supported_taxonomies( $post_type );
+		foreach ( self::get_enabled_applicable_rule_keys( $config, $post_type, $taxonomies ) as $rule_key ) {
+			$labels[ $rule_key ] = self::get_readiness_label( $rule_key, $config[ $rule_key ] );
+		}
+		return $labels;
+	}
+
+	/**
+	 * Select enabled, registered rules using the shared post-type checks.
+	 *
+	 * @param array    $config     Normalized template configuration.
+	 * @param string   $post_type  Post type slug.
+	 * @param string[] $taxonomies Supported taxonomies.
+	 * @return string[]
+	 */
+	private static function get_enabled_applicable_rule_keys( $config, $post_type, $taxonomies ) {
+		return array_filter(
+			self::get_rule_keys(),
+			static function ( $rule_key ) use ( $config, $post_type, $taxonomies ) {
+				return ! empty( $config[ $rule_key ]['enabled'] ) && self::is_rule_applicable( $rule_key, $post_type, $taxonomies );
+			}
+		);
 	}
 
 	/**

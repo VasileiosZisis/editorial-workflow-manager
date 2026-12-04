@@ -4,7 +4,7 @@ Tags: checklist, editorial workflow, gutenberg, publishing, content workflow
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,10 +73,13 @@ Editorial Workflow Manager provides publishing-readiness feedback throughout the
 * Pre-publish guidance reflecting the Advisory or Block publication policy.
 * Readiness column in post lists for mapped post types.
 * Ready, Incomplete, and Not calculated post-list filters.
+* Filter mapped post lists by a failed automatic check or incomplete required manual item.
 * Expandable details showing missing required items.
 * Recalculate readiness for selected posts.
 * Batched recalculation for all mapped posts.
 * Editorial Readiness dashboard summary for managers.
+
+On the Dashboard, select a failed requirement count in Editorial Readiness to open the affected posts. Counts use saved results. If the dashboard shows incomplete coverage, use **Recalculate all readiness** on the mapped post list to include older posts.
 
 The default Advisory policy shows a non-blocking pre-publish warning.
 
@@ -371,6 +374,11 @@ A compatibility metadata mirror is maintained for legacy support.
 
 == Changelog ==
 
+= 2.1.0 =
+
+* Added the Failed requirement filter to mapped post lists for failed automatic checks and incomplete required manual items.
+* Added linked per-requirement counts and recalculation guidance to the Editorial Readiness dashboard.
+
 = 2.0.0 =
 
 * Added optional email alerts for posts held as drafts during scheduled publication under Block policy.
@@ -454,6 +462,10 @@ A compatibility metadata mirror is maintained for legacy support.
 * Added an Editorial Readiness dashboard summary with links to filtered post lists.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+
+Use Recalculate all readiness on each mapped post list to include older posts in the new failed requirement counts.
 
 = 2.0.0 =
 
