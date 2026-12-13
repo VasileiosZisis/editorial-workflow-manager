@@ -8,6 +8,12 @@ Block gates a non-public post entering Publish, Private, or Scheduled. Existing 
 
 The gate recalculates current requirements without trusting readiness cache metadata. It saves submitted content, terms, featured media, and checklist metadata under a non-public status, evaluates that saved state, and promotes it only on success. Drafts and autosaves remain available. Live editor feedback is provisional; PHP is authoritative.
 
+## Manual checks after content changes
+
+Manual checkmarks apply to the title, stored body markup, and excerpt that the editor reviewed. The comparison normalizes line endings and ignores formatting in block delimiters, including an explicit default of `dropCap: false` on Paragraph blocks. Changing a featured image, assigning terms, or changing the post status alone leaves the manual review current. Returning to the reviewed content restores its checkmarks until the editor saves a fresh checklist. Posts checked before 2.2.0 keep their checkmarks until the next change to a tracked field.
+
+When checkmarks need rechecking, use **Recheck manual items** in Gutenberg, tick the relevant items again, and save. Stale required marks count as incomplete in readiness and Block publication checks. Optional marks are included in the fresh checklist and have no effect on publication. Revisions and autosaves that only create a revision leave the parent’s review alone. An autosave that updates the parent draft can make its current review stale.
+
 ## Failed attempts and recovery
 
 Failed attempts preserve submitted work without publishing. Draft and Pending statuses are retained; new posts and failed scheduled posts are held as Draft. Dates are preserved. Core REST returns HTTP 409 with code `ediworman_publication_blocked`, an actionable message, and `post_id`, `post_status`, and `missing_required` data. Refresh the post or save it as a draft, resolve the requirements, and try publication again.

@@ -22,7 +22,7 @@ class EDIWORMAN_Settings {
 	/**
 	 * Fixed feature announcement identity; routine updates must not reset it.
 	 */
-	const PUBLICATION_ANNOUNCEMENT_VERSION = '2.1.0';
+	const PUBLICATION_ANNOUNCEMENT_VERSION = '2.2.0';
 	const PUBLICATION_ANNOUNCEMENT_USER_OPTION = 'ediworman_publication_announcement_dismissed';
 	const PUBLICATION_ANNOUNCEMENT_ACTION = 'ediworman_dismiss_publication_announcement';
 	const PUBLICATION_ANNOUNCEMENT_NONCE_NAME = '_ediworman_announcement_nonce';
@@ -123,9 +123,8 @@ class EDIWORMAN_Settings {
 		}
 		?>
 		<div id="ediworman-publication-announcement" class="notice notice-info">
-			<p><strong><?php esc_html_e( 'New in 2.1.0 · Filter posts by failed requirement', 'editorial-workflow-manager' ); ?></strong></p>
-			<p><?php esc_html_e( 'Open Editorial Readiness on the Dashboard to see how many posts fail each requirement. Select a count to open the matching posts, or use the Failed requirement filter on a mapped post list.', 'editorial-workflow-manager' ); ?></p>
-			<p><?php esc_html_e( 'Use Recalculate all readiness on a post list to include older posts in the counts.', 'editorial-workflow-manager' ); ?></p>
+			<p><strong><?php esc_html_e( 'New in 2.2.0 · Recheck manual items after edits', 'editorial-workflow-manager' ); ?></strong></p>
+			<p><?php esc_html_e( 'Manual checkmarks stay valid until someone edits the title, body, or excerpt. When the checklist flags an earlier review, select Recheck manual items in the editor and check each item again.', 'editorial-workflow-manager' ); ?></p>
 			<form id="ediworman-publication-announcement-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::PUBLICATION_ANNOUNCEMENT_ACTION ); ?>">
 				<?php wp_nonce_field( self::PUBLICATION_ANNOUNCEMENT_ACTION, self::PUBLICATION_ANNOUNCEMENT_NONCE_NAME, false ); ?>

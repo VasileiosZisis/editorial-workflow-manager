@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Editorial Workflow Manager
  * Description: Add editorial checklists and approvals to the WordPress editor.
- * Version:     2.1.0
+ * Version:     2.2.0
  * Author:      Vasileios Zisis
  * Author URI:  https://profiles.wordpress.org/vzisis/
  * Text Domain: editorial-workflow-manager
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class EDIWORMAN_Plugin {
 
-	const VERSION = '2.1.0';
+	const VERSION = '2.2.0';
 
 	/**
 	 * Stored plugin version option name.
@@ -137,6 +137,7 @@ final class EDIWORMAN_Plugin {
 		require_once EDIWORMAN_PATH . 'includes/class-ediworman-internal-links.php';
 		require_once EDIWORMAN_PATH . 'includes/class-ediworman-automatic-requirements.php';
 		require_once EDIWORMAN_PATH . 'includes/class-ediworman-image-alt.php';
+		require_once EDIWORMAN_PATH . 'includes/class-ediworman-manual-review.php';
 		require_once EDIWORMAN_PATH . 'includes/class-ediworman-readiness.php';
 		require_once EDIWORMAN_PATH . 'includes/functions-ediworman-rules.php';
 		require_once EDIWORMAN_PATH . 'includes/class-ediworman-templates-cpt.php';
@@ -165,6 +166,7 @@ final class EDIWORMAN_Plugin {
 		EDIWORMAN_Rule_Registry::register_hooks();
 		EDIWORMAN_Image_Alt::register_hooks();
 		EDIWORMAN_Template_Portability::register_hooks();
+		EDIWORMAN_Manual_Review::register_hooks();
 		EDIWORMAN_Readiness::register_hooks();
 		EDIWORMAN_Publication_Policy::register_hooks();
 

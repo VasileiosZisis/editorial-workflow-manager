@@ -52,6 +52,11 @@ function ediworman_uninstall_cleanup_site() {
 	// Remove post meta stored on edited content.
 	delete_post_meta_by_key( '_ediworman_checked_items' );
 	delete_post_meta_by_key( '_ediworman_checked_item_ids' );
+	delete_post_meta_by_key( '_ediworman_manual_review' );
+	delete_post_meta_by_key( '_ediworman_manual_review_baseline' );
+	delete_post_meta_by_key( '_ediworman_manual_review_baseline_recovery' );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Remove non-autoloaded private claims left by interrupted saves.
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'ediworman_manual_review_claim_' ) . '%' ) );
 	delete_post_meta_by_key( '_ediworman_last_editor' );
 	delete_post_meta_by_key( '_ediworman_publication_blocked' );
 	delete_post_meta_by_key( '_ediworman_required_total_cache' );

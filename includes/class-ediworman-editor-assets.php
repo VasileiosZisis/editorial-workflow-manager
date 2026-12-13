@@ -88,6 +88,10 @@ class EDIWORMAN_Editor_Assets {
 		}
 
 		$editor_script_dependencies = array();
+		if ( ! empty( $items ) ) {
+			wp_enqueue_script( 'ediworman-review-version', EDIWORMAN_URL . 'assets/js/ediworman-review-version.js', array(), EDIWORMAN_VERSION, true );
+			$editor_script_dependencies[] = 'ediworman-review-version';
+		}
 		$rule_keys = array_column( $automatic_data['rules'], 'key' );
 		$image_alt_enabled = in_array( EDIWORMAN_Automatic_Requirements::IMAGE_ALT_TEXT, $rule_keys, true );
 		if ( $image_alt_enabled ) {
@@ -160,6 +164,7 @@ class EDIWORMAN_Editor_Assets {
 				'postType'     => $post_type,
 				'templateMode' => $template_mode,
 				'items'        => $items,
+				'manualReview' => ! empty( $items ) && $post_id > 0 ? EDIWORMAN_Manual_Review::get_state( $post, $template_data ) : null,
 				'automaticRequirements' => $automatic_data['rules'],
 				'wordCountEntities'     => array_intersect( array_column( $automatic_data['rules'], 'key' ), array( EDIWORMAN_Automatic_Requirements::MINIMUM_WORD_COUNT, EDIWORMAN_Automatic_Requirements::MAXIMUM_WORD_COUNT ) ) ? EDIWORMAN_Automatic_Requirements::get_word_count_entities() : array(),
 				'taxonomyRestBases'     => $automatic_data['taxonomyRestBases'],

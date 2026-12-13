@@ -255,6 +255,9 @@ final class EDIWORMAN_Publication_Policy {
 	 * @return array{reason:string,missing:array}
 	 */
 	private static function evaluate_gate( $post_id ) {
+		// A review or another editor may have committed since this request read the post.
+		wp_cache_delete( $post_id, 'posts' );
+		wp_cache_delete( $post_id, 'post_meta' );
 		if ( 'block' !== EDIWORMAN_Settings::get_publication_mode( get_post_type( $post_id ) ) ) {
 			return array( 'reason' => '', 'missing' => array() );
 		}
@@ -340,7 +343,13 @@ final class EDIWORMAN_Publication_Policy {
 		return new WP_Error(
 			'ediworman_publication_blocked',
 			__( 'Publication blocked. Your changes were saved without publishing. Complete the requirements and try again:', 'editorial-workflow-manager' ) . ' ' . implode( '; ', $details['missing'] ),
-			array( 'status' => 409, 'post_id' => $post_id, 'post_status' => get_post_status( $post_id ), 'missing_required' => $details['missing'] )
+			array(
+				'status'           => 409,
+				'post_id'          => $post_id,
+				'post_status'      => get_post_status( $post_id ),
+				'missing_required' => $details['missing'],
+				'review'           => EDIWORMAN_Manual_Review::read_rest_state( array( 'id' => $post_id ) ),
+			)
 		);
 	}
 

@@ -1,16 +1,16 @@
 (function () {
   const { registerPlugin } = wp.plugins;
-  const {
-    PluginSidebar,
-    PluginSidebarMoreMenuItem,
-    PluginPostStatusInfo,
-    PluginPrePublishPanel,
-  } = wp.editor;
+  const PluginSidebar = wp.editor.PluginSidebar || wp.editPost.PluginSidebar;
+  const PluginSidebarMoreMenuItem = wp.editor.PluginSidebarMoreMenuItem || wp.editPost.PluginSidebarMoreMenuItem;
+  const PluginPostStatusInfo = wp.editor.PluginPostStatusInfo || wp.editPost.PluginPostStatusInfo;
+  const PluginPrePublishPanel = wp.editor.PluginPrePublishPanel || wp.editPost.PluginPrePublishPanel;
   const { PanelBody, CheckboxControl, Notice, Button } = wp.components;
-  const { Fragment, createElement: el, useEffect, useMemo, useState } = wp.element;
+  const { Fragment, createElement: el, useEffect, useMemo, useRef, useState } = wp.element;
   const { useSelect, useDispatch } = wp.data;
   const { __, _n, sprintf } = wp.i18n;
   const apiFetch = wp.apiFetch;
+  const manualReviewField = 'ediworman_manual_review';
+  const rawEditableText = (value) => typeof value === 'string' ? value : value?.raw || '';
 
   const UUID_PATTERN =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -146,6 +146,7 @@
     return {
       templateMode,
       items,
+      manualReview: rawData.manualReview || null,
       publicationPolicy: {
         mode: rawData.publicationPolicy?.mode === 'block' ? 'block' : 'advisory',
         missingTemplate: rawData.publicationPolicy?.missingTemplate === true,
@@ -540,8 +541,7 @@
   const getChecklistSummary = ({
     templateMode,
     items,
-    checkedLabelsSet,
-    checkedItemIdsSet,
+    manualChecked,
     automaticResults,
   }) => {
     let totalItems = 0;
@@ -551,10 +551,7 @@
 
     items.forEach((item) => {
       const isRequired = templateMode === 'legacy' ? true : item.required !== false;
-      const isChecked =
-        templateMode === 'v2'
-          ? !!item.id && checkedItemIdsSet.has(item.id)
-          : checkedLabelsSet.has(item.label);
+      const isChecked = manualChecked.has(templateMode === 'v2' ? item.id : item.label);
 
       totalItems += 1;
       if (isChecked) {
@@ -602,7 +599,9 @@
     useSelect((select) => {
       const editor = select('core/editor');
       const hasAutomaticRequirements = automaticRuleKeys.size > 0;
+      const hasManualItems = checklistData.items.length > 0;
       const needsContent = hasCustomEvaluator ||
+        hasManualItems ||
         automaticRuleKeys.has('minimum_word_count') ||
         automaticRuleKeys.has('maximum_word_count') ||
         automaticRuleKeys.has('minimum_internal_link_count') ||
@@ -658,7 +657,7 @@
         });
       }
 
-	  const rawExcerpt = hasAutomaticRequirements
+	  const rawExcerpt = hasAutomaticRequirements || hasManualItems
         ? editor.getEditedPostAttribute('excerpt')
         : '';
       const excerpt =
@@ -668,9 +667,24 @@
             ? rawExcerpt.raw
             : '';
 
+      const post = editor.getCurrentPost();
+      const postEdits = hasManualItems ? editor.getPostEdits() : {};
+      const bodyEdited = hasManualItems && editor.isEditedPostDirty() &&
+        (Object.prototype.hasOwnProperty.call(postEdits, 'content') ||
+          Object.prototype.hasOwnProperty.call(postEdits, 'blocks'));
       return {
         meta: editor.getEditedPostAttribute('meta') || {},
-        post: editor.getCurrentPost(),
+        post,
+        manualReview: hasManualItems
+          ? {
+            state: editor.getEditedPostAttribute(manualReviewField) || checklistData.manualReview,
+            saved: post[manualReviewField] || checklistData.manualReview,
+            title: rawEditableText(editor.getEditedPostAttribute('title')),
+            excerpt,
+            content,
+            visibleContent: bodyEdited ? content : rawEditableText(post.content),
+          }
+          : null,
 		saveError: select('core').getLastEntitySaveError(
 		  'postType', editor.getCurrentPostType(), editor.getCurrentPostId(),
 		),
@@ -701,38 +715,20 @@
       };
     }, []);
 
-  const useChecklist = (meta, automaticState, savedAutomaticResults) => {
+  const useChecklist = (manualReview, automaticState, savedAutomaticResults) => {
     const { templateMode, items } = checklistData;
-
-    const rawCheckedLabels = meta._ediworman_checked_items;
-    const rawCheckedItemIds = meta._ediworman_checked_item_ids;
-
-    const checkedLabels = useMemo(
-      () =>
-        Array.isArray(rawCheckedLabels)
-          ? rawCheckedLabels.filter((value) => typeof value === 'string')
-          : [],
-      [rawCheckedLabels],
+    const state = manualReview?.state;
+    const marks = useMemo(() => new Set(state?.items || []), [state?.items]);
+    const comparedContent = state?.action ? manualReview?.content : manualReview?.visibleContent;
+    const visibleVersion = useMemo(
+      () => manualReview && window.EDIWORMAN_REVIEW_VERSION(
+        manualReview.title, comparedContent, manualReview.excerpt,
+      ),
+      [manualReview?.title, comparedContent, manualReview?.excerpt],
     );
-
-    const checkedItemIds = useMemo(
-      () =>
-        Array.isArray(rawCheckedItemIds)
-          ? rawCheckedItemIds
-              .filter((value) => typeof value === 'string')
-              .map((value) => value.toLowerCase())
-          : [],
-      [rawCheckedItemIds],
-    );
-
-    const checkedLabelsSet = useMemo(
-      () => new Set(checkedLabels),
-      [checkedLabels],
-    );
-    const checkedItemIdsSet = useMemo(
-      () => new Set(checkedItemIds),
-      [checkedItemIds],
-    );
+    const needsRecheck = marks.size > 0 &&
+      (!state.current || state.version !== visibleVersion);
+    const itemKey = (item) => templateMode === 'v2' ? item.id : item.label;
 
     const { editPost } = useDispatch('core/editor');
 
@@ -760,68 +756,54 @@
         getChecklistSummary({
           templateMode,
           items,
-          checkedLabelsSet,
-          checkedItemIdsSet,
+          manualChecked: needsRecheck ? new Set() : marks,
           automaticResults,
         }),
       [
         templateMode,
         items,
-        checkedLabelsSet,
-        checkedItemIdsSet,
+        marks,
+        needsRecheck,
         automaticResults,
       ],
     );
 
-    const isChecked = (item) => {
-      if (templateMode === 'v2') {
-        return !!item.id && checkedItemIdsSet.has(item.id);
-      }
-
-      return checkedLabelsSet.has(item.label);
+    const editReview = (checked, action) => {
+      if (!manualReview?.saved) return;
+      const version = window.EDIWORMAN_REVIEW_VERSION(
+        manualReview.title, manualReview.content, manualReview.excerpt,
+      );
+      editPost({
+        [manualReviewField]: {
+          template: manualReview.saved.template,
+          version,
+          base: manualReview.saved.base,
+          items: checked,
+          current: true,
+          action,
+        },
+      });
     };
 
     const toggleItem = (item) => {
-      if (templateMode === 'v2') {
-        if (!item.id) {
-          return;
-        }
-
-        const nextCheckedIds = new Set(checkedItemIdsSet);
-        if (nextCheckedIds.has(item.id)) {
-          nextCheckedIds.delete(item.id);
-        } else {
-          nextCheckedIds.add(item.id);
-        }
-
-        editPost({
-          meta: {
-            ...meta,
-            _ediworman_checked_item_ids: Array.from(nextCheckedIds),
-          },
-        });
-        return;
-      }
-
-      const nextCheckedLabels = new Set(checkedLabelsSet);
-      if (nextCheckedLabels.has(item.label)) {
-        nextCheckedLabels.delete(item.label);
+      if (needsRecheck) return;
+      const key = itemKey(item);
+      const checked = new Set(marks);
+      if (checked.has(key)) {
+        checked.delete(key);
       } else {
-        nextCheckedLabels.add(item.label);
+        checked.add(key);
       }
-
-      editPost({
-        meta: {
-          ...meta,
-          _ediworman_checked_items: Array.from(nextCheckedLabels),
-        },
-      });
+      editReview(Array.from(checked), state?.action === 'reset' ? 'reset' : 'edit');
     };
 
     return {
       templateMode,
       items,
-      isChecked,
+      isMarked: (item) => marks.has(itemKey(item)),
+      isChecked: (item) => !needsRecheck && marks.has(itemKey(item)),
+      needsRecheck,
+      startRecheck: () => editReview([], 'reset'),
       toggleItem,
       ...summary,
     };
@@ -999,7 +981,13 @@
     const isPublic = ['publish', 'private'].includes(post?.status);
     const missing = checklist.items
       .filter((item) => item.required && !checklist.isChecked(item))
-      .map((item) => item.label);
+      .map((item) => checklist.needsRecheck && checklist.isMarked(item)
+        ? sprintf(
+          /* translators: %s: checklist item label. */
+          __('%s (needs rechecking)', 'editorial-workflow-manager'),
+          item.label,
+        )
+        : item.label);
     checklist.automaticResults.forEach((result) => {
       if (!result.passed) {
         missing.push(`${result.label}: ${result.message}`);
@@ -1035,7 +1023,9 @@
   const SidebarContent = ({ checklist, meta, post }) => {
     const {
       items,
-      isChecked,
+      isMarked,
+      needsRecheck,
+      startRecheck,
       toggleItem,
       readinessBoolean,
       requiredDone,
@@ -1048,6 +1038,16 @@
     } = checklist;
 
     const { lastUpdatedText, lastUpdatedTimeText } = usePostInfo(meta, post);
+    const itemsRef = useRef(null);
+    const focusAfterReset = useRef(false);
+    const [reviewStarted, setReviewStarted] = useState(false);
+
+    useEffect(() => {
+      if (focusAfterReset.current && !needsRecheck) {
+        focusAfterReset.current = false;
+        itemsRef.current?.querySelector('input[type="checkbox"]')?.focus();
+      }
+    }, [reviewStarted, needsRecheck]);
 
     if (!hasRequirements) {
       return el(
@@ -1129,6 +1129,25 @@
         ),
       ),
       el(UnavailableChecksNotice),
+      needsRecheck &&
+        el(
+          Notice,
+          { status: 'warning', isDismissible: false },
+          el('p', null, __('Content has changed since these items were checked. Start a fresh checklist and check each item again.', 'editorial-workflow-manager')),
+          el(Button, {
+            variant: 'secondary',
+            onClick: () => {
+              focusAfterReset.current = true;
+              startRecheck();
+              setReviewStarted(true);
+            },
+          }, __('Recheck manual items', 'editorial-workflow-manager')),
+        ),
+      el('p', { className: 'screen-reader-text', role: 'status' },
+        reviewStarted && !needsRecheck
+          ? __('Manual checklist restarted. Check each item again, then save the post.', 'editorial-workflow-manager')
+          : '',
+      ),
       optionalProgressText &&
         el(
           'p',
@@ -1139,7 +1158,7 @@
       items.length > 0 &&
         el(
           'fieldset',
-          { className: 'ediworman-checklist-items' },
+          { className: 'ediworman-checklist-items', ref: itemsRef },
           el(
             'legend',
             { className: 'screen-reader-text' },
@@ -1147,7 +1166,7 @@
           ),
           items.map((item) => {
           const itemKey = item.id || item.label;
-          const label = item.required
+          let label = item.required
             ? item.label
             : sprintf(
                 /* translators: 1: item label, 2: optional marker */
@@ -1155,6 +1174,13 @@
                 item.label,
                 __('Optional', 'editorial-workflow-manager'),
               );
+          if (needsRecheck && isMarked(item)) {
+            label = sprintf(
+              /* translators: %s: checklist item label, including the optional indicator when applicable. */
+              __('%s (needs rechecking)', 'editorial-workflow-manager'),
+              label,
+            );
+          }
           const hasDetails = !!item.description || !!item.url;
 
           return el(
@@ -1162,7 +1188,8 @@
             { className: 'ediworman-checklist-item', key: itemKey },
             el(CheckboxControl, {
               label,
-              checked: isChecked(item),
+              checked: isMarked(item),
+              disabled: needsRecheck,
               onChange: () => toggleItem(item),
             }),
             hasDetails &&
@@ -1349,6 +1376,7 @@
             : 'ediworman-checklist-post-status is-incomplete',
         },
         text,
+        checklist.needsRecheck && ` ${__('Manual items need rechecking.', 'editorial-workflow-manager')}`,
         checklistData.unavailableChecksMessage && ` ${checklistData.unavailableChecksMessage}`,
       ),
     );
@@ -1365,7 +1393,7 @@
 
     const block = checklistData.publicationPolicy.mode === 'block';
     const showIncompleteWarning = !block && hasRequirements && !readinessBoolean;
-    if (!block && !showIncompleteWarning && !checklistData.unavailableChecksMessage) {
+    if (!block && !showIncompleteWarning && !checklistData.unavailableChecksMessage && !checklist.needsRecheck) {
       return null;
     }
 
@@ -1377,6 +1405,11 @@
       },
       block && el(PublicationPolicyNotice, { checklist, post }),
       el(UnavailableChecksNotice),
+      checklist.needsRecheck && el(
+        'p',
+        null,
+        __('Open the Editorial Checklist and select Recheck manual items to review this version.', 'editorial-workflow-manager'),
+      ),
       showIncompleteWarning &&
       el(
         Notice,
@@ -1404,7 +1437,7 @@
   };
 
   const EditorialChecklistPlugin = () => {
-	const { meta, post, automaticState, saveSucceeded, saveError } = useEditorState();
+	const { meta, post, manualReview, automaticState, saveSucceeded, saveError } = useEditorState();
 	const { editPost } = useDispatch('core/editor');
 	const [savedAutomaticResults, setSavedAutomaticResults] = useState(
 	  checklistData.savedAutomaticResults,
@@ -1413,13 +1446,18 @@
 	// Core retains the attempted publication status after an unsuccessful save.
 	// Restore only the server-confirmed held status, without losing edited work.
 	useEffect(() => {
-	  if (saveError?.code !== 'ediworman_publication_blocked') {
+	  if (!['ediworman_publication_blocked', 'ediworman_review_conflict'].includes(saveError?.code)) {
 	    return;
 	  }
+	  const edits = {};
 	  const heldStatus = saveError.data?.post_status;
 	  if (heldStatus === 'draft' || heldStatus === 'pending') {
-	    editPost({ status: heldStatus });
+	    edits.status = heldStatus;
 	  }
+	  if (saveError.data?.review) {
+	    edits[manualReviewField] = saveError.data.review;
+	  }
+	  editPost(edits, { undoIgnore: true });
 	}, [saveError, editPost]);
 
 	useEffect(() => {
@@ -1440,8 +1478,9 @@
 	    .catch(() => {});
 	}, [saveSucceeded]);
 
+	const savedReview = ['ediworman_publication_blocked', 'ediworman_review_conflict'].includes(saveError?.code) ? saveError.data?.review : null;
 	const checklist = useChecklist(
-	  meta,
+	  savedReview ? { ...manualReview, saved: savedReview } : manualReview,
 	  automaticState,
 	  savedAutomaticResults,
 	);

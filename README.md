@@ -4,7 +4,7 @@
 
 Editorial Workflow Manager helps editors and content teams create reusable checklists, track readiness, and follow a consistent pre-publish process directly inside the WordPress block editor.
 
-Current release: **2.1.0**
+Current release: **2.2.0**
 
 ## Technical highlights
 
@@ -31,6 +31,7 @@ Current release: **2.1.0**
 - Live automatic-result status in the block-editor sidebar.
 - Optional helper text and a reference URL per checklist item.
 - Per-post checklist state in Gutenberg.
+- Manual checklist reconfirmation after edits to the title, body, or excerpt.
 - Clear readiness/progress indicators:
   - wp-admin post list Readiness column for mapped post types.
   - Ready, Incomplete, and Not calculated post-list filters.
@@ -60,6 +61,8 @@ Current release: **2.1.0**
 
 Open **Editorial Readiness** on the WordPress Dashboard and select a failed requirement count to see the affected posts. On a mapped post list, use **Failed requirement** with the usual search and filters. When the dashboard shows that some posts have yet to be calculated, use **Recalculate all readiness** on the post list to include them.
 
+After an edit to the title, body, or excerpt, **Recheck manual items** starts a fresh manual checklist. Check each item again and save the post. Existing marks from before 2.2.0 keep their status until the next covered edit.
+
 ## Documentation and Roadmap
 
 - [WordPress.org listing and release history](readme.txt)
@@ -82,13 +85,14 @@ Product scope defines feature placement, while the roadmaps distinguish complete
 - Registered custom-rule enablement shares `_ediworman_automatic_requirements`; unavailable namespaced registrations are preserved for provider reactivation.
 - Legacy checked state: `_ediworman_checked_items` (`array<string>` labels).
 - V2 checked state: `_ediworman_checked_item_ids` (`array<string>` UUIDs).
+- Manual review: `_ediworman_manual_review` records the reviewed content fingerprint and confirmed marks for a template and item format.
 - Readiness cache: `_ediworman_required_total_cache`, `_ediworman_required_done_cache`, `_ediworman_readiness_cache`.
 - Failed requirement cache: `_ediworman_failed_requirements_cache` stores the calculated failure keys for one post, including an explicit empty result after calculation.
 - Review prompt user state: up to five completed post IDs, a snooze timestamp, and a closed status.
 - Publication modes: `publication_modes` inside `ediworman_settings`, keyed by post type (`advisory` or `block`).
 - Latest blocked attempt: `_ediworman_publication_blocked` stores a reason, scheduled-hold flag, and timestamp; current explanations are recomputed.
 - Scheduled hold alerts use the site's saved opt-in and recipient. A private, non-autoloaded option stores the most recent scheduled time for which the plugin attempted an alert. Deleting the post or uninstalling the plugin removes that record.
-- Settings announcement dismissal: site-scoped user option `ediworman_publication_announcement_dismissed` stores the fixed announcement version `2.1.0`, independently per administrator and site. The announcement explains where to find failed requirements and how to recalculate older posts. Routine plugin updates do not reset dismissal of the same announcement. Uninstall removes the option.
+- Settings announcement dismissal: site-scoped user option `ediworman_publication_announcement_dismissed` stores the fixed announcement version `2.2.0`, independently per administrator and site. The announcement explains how to recheck manual items after edits. Routine plugin updates do not reset dismissal of the same announcement. Uninstall removes the option.
 
 Legacy templates remain supported. When a legacy template is edited/saved in the row editor, it is upgraded to v2 and the legacy mirror meta remains written for compatibility.
 

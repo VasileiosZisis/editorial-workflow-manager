@@ -171,10 +171,11 @@ try {
 	$ediworman_manager->handle_bulk_action( 'edit.php', EDIWORMAN_Manager_Visibility::BULK_ACTION, array( $ediworman_old ), $ediworman_type );
 	unset( $_REQUEST['_wpnonce'] );
 	ediworman_queue_expect( 4 === (int) $ediworman_list( $ediworman_excerpt_key )->found_posts, 'Selected recalculation failed to index the older post.' );
-	wp_update_post( array( 'ID' => $ediworman_draft, 'post_excerpt' => 'A saved excerpt' ) );
-	ediworman_queue_expect( ! in_array( $ediworman_draft, $ediworman_list( $ediworman_excerpt_key )->posts, true ), 'Content save kept a stale failure.' );
 	update_post_meta( $ediworman_draft, '_ediworman_checked_item_ids', array( $ediworman_item_1, $ediworman_item_2 ) );
 	ediworman_queue_expect( ! in_array( $ediworman_draft, $ediworman_list( $ediworman_first_key )->posts, true ), 'Checklist save kept a stale manual failure.' );
+	wp_update_post( array( 'ID' => $ediworman_draft, 'post_excerpt' => 'A saved excerpt' ) );
+	ediworman_queue_expect( ! in_array( $ediworman_draft, $ediworman_list( $ediworman_excerpt_key )->posts, true ), 'Content save kept a stale automatic failure.' );
+	ediworman_queue_expect( in_array( $ediworman_draft, $ediworman_list( $ediworman_first_key )->posts, true ), 'A manual check made stale by a saved edit did not return to the queue.' );
 
 	$ediworman_config['queue/error']['enabled'] = false;
 	update_post_meta( $ediworman_template, EDIWORMAN_Automatic_Requirements::META_KEY, $ediworman_config );

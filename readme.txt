@@ -2,9 +2,9 @@
 Contributors: vzisis
 Tags: checklist, editorial workflow, gutenberg, publishing, content workflow
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,6 +34,7 @@ Turn your publishing standards into reusable WordPress editorial checklists that
 * Duplicate existing templates to build new workflows faster.
 * Assign different checklist templates to different post types.
 * Track checklist completion separately for each post.
+* Recheck manual items after edits to the title, body, or excerpt.
 * Use Required items to determine publishing readiness.
 * Keep Optional items as guidance without affecting readiness.
 
@@ -374,6 +375,12 @@ A compatibility metadata mirror is maintained for legacy support.
 
 == Changelog ==
 
+= 2.2.0 =
+
+* Added manual checklist reconfirmation after edits to the title, body, or excerpt.
+* Added a Recheck manual items action in the block editor and included stale required checks in readiness and publication validation.
+* Preserved existing checkmarks until the next covered edit after upgrading.
+
 = 2.1.0 =
 
 * Added the Failed requirement filter to mapped post lists for failed automatic checks and incomplete required manual items.
@@ -462,6 +469,10 @@ A compatibility metadata mirror is maintained for legacy support.
 * Added an Editorial Readiness dashboard summary with links to filtered post lists.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+
+Existing manual checkmarks stay valid until the next edit to the title, body, or excerpt. Select Recheck manual items in the block editor to review the revised content.
 
 = 2.1.0 =
 

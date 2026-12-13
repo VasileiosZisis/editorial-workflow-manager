@@ -2,7 +2,7 @@
 
 This document tracks implementation status and delivery order for the Free plugin. [Product scope](product-scope.md) owns feature placement; technical behavior is documented in the [rule-registration API](rule-registration-api.md) and [publication policy](publication-policy.md).
 
-The current implemented baseline is **2.1.0**. The remaining Free features are listed below in priority order. No future release numbers, dates, or effort estimates are assigned here.
+The current implemented baseline is **2.2.0**. The remaining Free feature is listed below. No future release numbers, dates, or effort estimates are assigned here.
 
 ## Completed milestones
 
@@ -19,6 +19,7 @@ The current implemented baseline is **2.1.0**. The remaining Free features are l
 | 1.7.0: JSON template portability | Single-template local export/import; strict validation and server-side preview; new unmapped copies; preserved legacy/V2 items and rule settings; expiring user/site staging and atomic confirmation claims. |
 | 2.0.0: Alerts for blocked scheduled posts | Optional email to a dedicated recipient after a due post is held as a draft. Includes the failure reasons and a link to the editor. |
 | 2.1.0: Filter posts by failed requirement | Post-list filter and dashboard counts that link to failed automatic checks or incomplete required manual items. Older posts join the queue through existing readiness recalculation. |
+| 2.2.0: Reconfirm manual checks after content changes | Flag manual checkmarks from an earlier title, body, or excerpt. Start a fresh review in Gutenberg and use its results in readiness and publication checks. |
 
 Publication blocking is already implemented and remains Free. Its documented direct `wp_publish_post()` rollback limitation is not a promise of complete protection for raw or unsupported publication paths.
 
@@ -26,8 +27,7 @@ Publication blocking is already implemented and remains Free. Its documented dir
 
 | Priority | Feature | Scope |
 |---|---|---|
-| 1 | Reconfirm manual checks after content changes | Indicate when content has materially changed since editors completed their manual checks. Provide a **Recheck manual items** action so editors can verify the revised content. |
-| 2 | Title and excerpt length requirements | Let templates set optional minimum and maximum character counts for titles and excerpts. Show the actual character count and the applicable limit in check feedback. |
+| 1 | Title and excerpt length requirements | Let templates set optional minimum and maximum character counts for titles and excerpts. Show the actual character count and the applicable limit in check feedback. |
 
 ## Completed feature delivery sequence
 

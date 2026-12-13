@@ -232,7 +232,7 @@ class EDIWORMAN_Readiness {
 		}
 
 		if (
-			! in_array( $meta_key, array( '_ediworman_checked_items', '_ediworman_checked_item_ids', '_thumbnail_id' ), true ) &&
+			! in_array( $meta_key, array( '_ediworman_checked_items', '_ediworman_checked_item_ids', EDIWORMAN_Manual_Review::META_KEY, '_thumbnail_id' ), true ) &&
 			! EDIWORMAN_Rule_Registry::depends_on_post_meta( $meta_key )
 		) {
 			return;
@@ -680,18 +680,17 @@ class EDIWORMAN_Readiness {
 	 */
 	private static function evaluate_post_requirements( $post_id ) {
 		$post_id   = absint( $post_id );
-		$post_type = get_post_type( $post_id );
-		if ( ! self::is_cacheable_post_type( $post_type ) ) {
+		$post = get_post( $post_id );
+		if ( ! $post || ! self::is_cacheable_post_type( $post->post_type ) ) {
 			return null;
 		}
 
-		$template_data = self::get_template_data_for_post_type( $post_type );
+		$template_data = self::get_template_data_for_post_type( $post->post_type );
 		if ( null === $template_data ) {
 			return null;
 		}
 
-		$checked_labels   = self::normalize_checked_labels( get_post_meta( $post_id, '_ediworman_checked_items', true ) );
-		$checked_item_ids = self::normalize_checked_item_ids( get_post_meta( $post_id, '_ediworman_checked_item_ids', true ) );
+		$manual          = EDIWORMAN_Manual_Review::get_readiness_state( $post, $template_data );
 		$required_total   = 0;
 		$required_done    = 0;
 		$missing_labels   = array();
@@ -705,16 +704,21 @@ class EDIWORMAN_Readiness {
 
 			++$required_total;
 
-			$is_checked = 'v2' === $template_data['template_mode']
-				? isset( $checked_item_ids[ $item['id'] ] )
-				: isset( $checked_labels[ $item['label'] ] );
+			$item_key   = 'v2' === $template_data['template_mode'] ? $item['id'] : $item['label'];
+			$is_checked = isset( $manual['items'][ $item_key ] );
 
-			if ( $is_checked ) {
+			if ( $is_checked && ! $manual['stale'] ) {
 				++$required_done;
 				continue;
 			}
 
-			$missing_labels[] = $item['label'];
+			$missing_labels[] = $is_checked
+				? sprintf(
+					/* translators: %s: checklist item label. */
+					__( '%s needs rechecking after content changes. Start a fresh manual checklist.', 'editorial-workflow-manager' ),
+					$item['label']
+				)
+				: $item['label'];
 			$failure_keys[]   = self::get_manual_failure_key( $template_id, $item );
 		}
 
@@ -1018,54 +1022,6 @@ class EDIWORMAN_Readiness {
 		}
 
 		return $items;
-	}
-
-	/**
-	 * Normalize checked legacy labels to a lookup array.
-	 *
-	 * @param mixed $checked_items Raw checked labels.
-	 * @return array<string, bool>
-	 */
-	private static function normalize_checked_labels( $checked_items ) {
-		if ( ! is_array( $checked_items ) ) {
-			return array();
-		}
-
-		$labels = array();
-		foreach ( $checked_items as $checked_item ) {
-			if ( ! is_scalar( $checked_item ) ) {
-				continue;
-			}
-
-			$label = sanitize_text_field( (string) $checked_item );
-			if ( '' !== $label ) {
-				$labels[ $label ] = true;
-			}
-		}
-
-		return $labels;
-	}
-
-	/**
-	 * Normalize checked UUID item IDs to a lookup array.
-	 *
-	 * @param mixed $checked_item_ids Raw checked UUIDs.
-	 * @return array<string, bool>
-	 */
-	private static function normalize_checked_item_ids( $checked_item_ids ) {
-		if ( ! is_array( $checked_item_ids ) ) {
-			return array();
-		}
-
-		$item_ids = array();
-		foreach ( $checked_item_ids as $checked_item_id ) {
-			$item_id = self::sanitize_uuid( $checked_item_id );
-			if ( '' !== $item_id ) {
-				$item_ids[ $item_id ] = true;
-			}
-		}
-
-		return $item_ids;
 	}
 
 	/**
