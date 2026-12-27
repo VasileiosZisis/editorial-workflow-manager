@@ -29,6 +29,54 @@ final class EDIWORMAN_REST_Write_Guard {
 		add_filter( 'wp_insert_post_empty_content', array( __CLASS__, 'abort_unprotected_insert' ), PHP_INT_MAX, 2 );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_creation_hooks' ) );
 		add_action( 'shutdown', array( __CLASS__, 'shutdown_cleanup' ) );
+		if ( is_admin() ) {
+			add_action( 'admin_notices', array( __CLASS__, 'show_database_notice' ) );
+		}
+	}
+
+	/**
+	 * Warn administrators on settings, the Dashboard and affected editorial screens.
+	 */
+	public static function show_database_notice() {
+		if ( ! current_user_can( 'manage_options' ) || self::uses_standard_database() ) {
+			return;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen ) {
+			return;
+		}
+		$is_settings = 'settings_page_ediworman-settings' === $screen->id;
+		if ( ! $is_settings ) {
+			$post_types = array();
+			if ( 'dashboard' === $screen->id ) {
+				$post_types = get_post_types( array( 'show_in_rest' => true ) );
+			} elseif ( in_array( $screen->base, array( 'post', 'edit' ), true ) && ! empty( get_post_type_object( $screen->post_type )->show_in_rest ) ) {
+				$post_types = array( $screen->post_type );
+			}
+			$affected = false;
+			foreach ( $post_types as $post_type ) {
+				$template = EDIWORMAN_Readiness::get_template_data_for_post_type( $post_type );
+				$controller = get_post_type_object( $post_type )->rest_controller_class ?? '';
+				if ( ! empty( $template['items'] ) && ( ! $controller || is_a( $controller, WP_REST_Posts_Controller::class, true ) ) ) {
+					$affected = true;
+					break;
+				}
+			}
+			if ( ! $affected ) {
+				return;
+			}
+		}
+		?>
+		<div class="notice notice-warning">
+			<p><strong><?php esc_html_e( 'Editorial Workflow Manager cannot protect manual checklist saves on this database configuration.', 'editorial-workflow-manager' ); ?></strong></p>
+			<p><?php esc_html_e( 'Block editor and standard WordPress REST saves for content types assigned a manual checklist will fail in both Advisory and Block mode. A custom database connection can put the save lock on a different connection from the post write.', 'editorial-workflow-manager' ); ?></p>
+			<p><?php esc_html_e( 'Ask your host or database administrator whether you can return to the standard WordPress database connection. If your editorial policy allows, assign an automatic-only checklist template to the affected content types while the database setup stays in place.', 'editorial-workflow-manager' ); ?></p>
+			<p><?php esc_html_e( 'After changing the database setup or template assignment, have editors preserve their unsaved work and reload any open editors.', 'editorial-workflow-manager' ); ?></p>
+			<?php if ( ! $is_settings ) : ?>
+				<p><a href="<?php echo esc_url( admin_url( 'options-general.php?page=ediworman-settings' ) ); ?>"><?php esc_html_e( 'Review editorial workflow settings', 'editorial-workflow-manager' ); ?></a></p>
+			<?php endif; ?>
+		</div>
+		<?php
 	}
 
 	/**
@@ -341,9 +389,7 @@ final class EDIWORMAN_REST_Write_Guard {
 	 * @return WP_Error|null
 	 */
 	private static function check_backend( $post_id ) {
-		global $wpdb;
-		// A database drop-in may route lock probes to a different connection than writes.
-		if ( 'wpdb' !== get_class( $wpdb ) || file_exists( WP_CONTENT_DIR . '/db.php' ) ) {
+		if ( ! self::uses_standard_database() ) {
 			return self::claim_error( $post_id, false );
 		}
 		// Older MySQL releases allow only one named lock per connection.
@@ -351,6 +397,17 @@ final class EDIWORMAN_REST_Write_Guard {
 			return self::claim_error( $post_id, true );
 		}
 		return null;
+	}
+
+	/**
+	 * Detect configurations where the guard cannot verify writer-lock ownership.
+	 *
+	 * @return bool
+	 */
+	private static function uses_standard_database() {
+		global $wpdb;
+		// A database drop-in may route lock probes to a different connection than writes.
+		return 'wpdb' === get_class( $wpdb ) && ! file_exists( WP_CONTENT_DIR . '/db.php' );
 	}
 
 	/**

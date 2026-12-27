@@ -22,6 +22,14 @@ Editorial Workflow Manager does not add anything to your site's front end. Publi
 
 It gives your team a focused WordPress pre-publish checklist with clear readiness feedback directly inside the editor.
 
+= Database compatibility for manual checklists =
+
+Check your database configuration before upgrading to 2.2.1 if your site uses a database drop-in (`wp-content/db.php`) or replaces WordPress's standard `wpdb` connection. On those configurations, saves through the block editor and standard WordPress post REST endpoints fail for posts, pages, and supported custom post types assigned a template with manual checklist items. This applies in both Advisory and Block mode.
+
+To check for `db.php`, open **Tools → Site Health → Info → Drop-ins**. A Redis object-cache drop-in uses `object-cache.php` and can run with the standard WordPress database connection.
+
+The plugin needs MySQL or MariaDB named locks on the same connection that writes the post. It refuses saves when it cannot verify that connection so a stale editor tab cannot overwrite newer work. Ask your host or database administrator whether your site can use the standard WordPress database connection. If your workflow allows, assign a template containing only automatic checks to the affected content types in **Settings → Editorial Workflow**. This workaround removes manual review from the affected workflow for as long as that template is assigned. After making either change, have editors preserve their unsaved work and reload their open editors.
+
 = Create a repeatable editorial checklist =
 
 Turn your publishing standards into reusable WordPress editorial checklists that appear where authors already write and edit content.
@@ -379,6 +387,7 @@ A compatibility metadata mirror is maintained for legacy support.
 * Reject stale editorial saves before they can overwrite a newer post or checklist.
 * Keep competing REST saves out while a checklist review or publication is being finalized.
 * Add editor recovery controls for copying unsaved work and opening the latest saved version.
+* Warn administrators about database configurations that prevent manual checklist saves.
 
 = 2.2.0 =
 
@@ -476,7 +485,7 @@ A compatibility metadata mirror is maintained for legacy support.
 == Upgrade Notice ==
 
 = 2.2.1 =
-Fixes conflicting saves from multiple editor tabs. If you have an editor open during the update, preserve your unsaved edits and reload it before saving manual checklist changes.
+Fixes conflicting saves from multiple editor tabs. Preserve your edits and reload open editors after updating. Sites with a custom database drop-in should review the database compatibility section before upgrading.
 
 = 2.2.0 =
 
