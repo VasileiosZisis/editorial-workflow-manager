@@ -83,11 +83,13 @@ final class EDIWORMAN_Publication_Policy {
 	 */
 	public static function begin_rest_save( $prepared, $request ) {
 		if ( ! is_wp_error( $prepared ) ) {
+			$post_id = absint( $prepared->ID ?? 0 );
 			self::$rest_contexts[ spl_object_hash( $request ) ] = array(
-				'id'        => absint( $prepared->ID ?? 0 ),
+				'id'        => $post_id,
 				'type'      => $prepared->post_type ?? get_post_type( $prepared->ID ?? 0 ),
 				'signature' => self::signature( (array) $prepared ),
 				'claimed'   => false,
+				'request'   => $request,
 			);
 		}
 		return $prepared;
@@ -227,12 +229,20 @@ final class EDIWORMAN_Publication_Policy {
 		$attempt = self::$pending[ $key ];
 		unset( self::$pending[ $key ] );
 		$post_id = $attempt['id'];
+		$request = self::$rest_contexts[ $attempt['rest'] ]['request'] ?? null;
+		$guarded = $request && EDIWORMAN_REST_Write_Guard::has_context( $request );
+		if ( $guarded && ! EDIWORMAN_REST_Write_Guard::assert_claim( $request, $post_id ) ) {
+			return EDIWORMAN_REST_Write_Guard::late_error( $post_id );
+		}
 		$details = self::evaluate_gate( $post_id );
 		if ( ! empty( $details['missing'] ) ) {
 			self::record_block( $post_id, $details, 'future' === $attempt['status'] );
-			return self::blocked_error( $post_id, $details );
+			return self::blocked_error( $post_id, $details, $request && EDIWORMAN_Manual_Review::has_review_action( $request->get_param( EDIWORMAN_Manual_Review::REST_FIELD ) ) );
 		}
 
+		if ( $guarded && ! EDIWORMAN_REST_Write_Guard::assert_claim( $request, $post_id ) ) {
+			return EDIWORMAN_REST_Write_Guard::late_error( $post_id );
+		}
 		self::$promoting[ $post_id ] = true;
 		try {
 			$result = wp_update_post( array( 'ID' => $post_id, 'post_status' => $attempt['status'] ), true );
@@ -339,7 +349,7 @@ final class EDIWORMAN_Publication_Policy {
 	 * @param array $details Current failure.
 	 * @return WP_Error
 	 */
-	private static function blocked_error( $post_id, $details ) {
+	private static function blocked_error( $post_id, $details, $review_applied = false ) {
 		return new WP_Error(
 			'ediworman_publication_blocked',
 			__( 'Publication blocked. Your changes were saved without publishing. Complete the requirements and try again:', 'editorial-workflow-manager' ) . ' ' . implode( '; ', $details['missing'] ),
@@ -347,6 +357,8 @@ final class EDIWORMAN_Publication_Policy {
 				'status'           => 409,
 				'post_id'          => $post_id,
 				'post_status'      => get_post_status( $post_id ),
+				'post_write'       => 'saved',
+				'review_applied'   => $review_applied,
 				'missing_required' => $details['missing'],
 				'review'           => EDIWORMAN_Manual_Review::read_rest_state( array( 'id' => $post_id ) ),
 			)

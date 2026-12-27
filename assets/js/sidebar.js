@@ -147,6 +147,7 @@
       templateMode,
       items,
       manualReview: rawData.manualReview || null,
+      postRestPath: rawData.postRestPath || '',
       publicationPolicy: {
         mode: rawData.publicationPolicy?.mode === 'block' ? 'block' : 'advisory',
         missingTemplate: rawData.publicationPolicy?.missingTemplate === true,
@@ -175,6 +176,52 @@
   };
 
   const checklistData = getChecklistData();
+  let confirmedReview = checklistData.manualReview;
+  let recoveryError = null;
+  let onRecoveryError = null;
+
+  if (checklistData.postRestPath && confirmedReview?.save_base) {
+    apiFetch.use((options, next) => {
+      const method = (options.method || 'GET').toUpperCase();
+      const path = options.path?.split('?')[0].replace(/\/$/, '');
+      const parentPath = checklistData.postRestPath;
+      const isAutosave = path === parentPath + '/autosaves';
+      if (!['POST', 'PUT', 'PATCH'].includes(method) || (path !== parentPath && !isAutosave)) {
+        return next(options);
+      }
+      if (recoveryError) {
+        return Promise.reject(recoveryError);
+      }
+
+      const intent = isAutosave ? {} : options.data?.[manualReviewField];
+      return next({
+        ...options,
+        data: {
+          ...options.data,
+          [manualReviewField]: { ...intent, save_base: confirmedReview.save_base },
+        },
+      }).then((post) => {
+        // Core only returns the parent review on an autosave that wrote the parent.
+        if (post?.[manualReviewField]?.save_base) {
+          confirmedReview = post[manualReviewField];
+        }
+        return post;
+      }).catch((error) => {
+        if (error?.code === 'ediworman_publication_blocked' && error.data?.review?.save_base) {
+          confirmedReview = error.data.review;
+        }
+        if (
+          ['ediworman_review_conflict', 'ediworman_review_not_saved'].includes(error?.code) ||
+          (error?.code === 'ediworman_save_unavailable' && error.data?.post_write === 'uncertain')
+        ) {
+          // A conflict response never rebases the local post or review.
+          recoveryError = error;
+          onRecoveryError?.(error);
+        }
+        throw error;
+      });
+    });
+  }
   const automaticRuleKeys = new Set(
     checklistData.automaticRequirements.map((rule) => rule.key),
   );
@@ -678,7 +725,7 @@
         manualReview: hasManualItems
           ? {
             state: editor.getEditedPostAttribute(manualReviewField) || checklistData.manualReview,
-            saved: post[manualReviewField] || checklistData.manualReview,
+            saved: confirmedReview,
             title: rawEditableText(editor.getEditedPostAttribute('title')),
             excerpt,
             content,
@@ -769,7 +816,7 @@
     );
 
     const editReview = (checked, action) => {
-      if (!manualReview?.saved) return;
+      if (!manualReview?.saved || recoveryError) return;
       const version = window.EDIWORMAN_REVIEW_VERSION(
         manualReview.title, manualReview.content, manualReview.excerpt,
       );
@@ -778,6 +825,7 @@
           template: manualReview.saved.template,
           version,
           base: manualReview.saved.base,
+          save_base: manualReview.saved.save_base,
           items: checked,
           current: true,
           action,
@@ -1020,7 +1068,35 @@
     );
   };
 
-  const SidebarContent = ({ checklist, meta, post }) => {
+  const SaveRecovery = ({ error, manualReview }) => {
+    const [backup, setBackup] = useState('');
+    const preserve = () => {
+      const text = [manualReview.title, manualReview.excerpt, manualReview.content].join('\n\n');
+      setBackup(text);
+      window.navigator.clipboard?.writeText(text).catch(() => {});
+    };
+    const reload = () => {
+      if (window.confirm(__('Load the latest saved version? Copy any unsaved edits you want to keep first.', 'editorial-workflow-manager'))) {
+        window.location.reload();
+      }
+    };
+    return el(
+      Notice,
+      { status: 'error', isDismissible: false },
+      el('p', null, error.message),
+      el('p', null, __('Preserve your edits, then reload the saved version and reconcile the content before rechecking the checklist.', 'editorial-workflow-manager')),
+      el(Button, { variant: 'secondary', onClick: preserve }, __('Copy unsaved work', 'editorial-workflow-manager')),
+      backup && el(
+        'label',
+        null,
+        __('Your unsaved title, excerpt, and block markup', 'editorial-workflow-manager'),
+        el('textarea', { className: 'widefat', value: backup, readOnly: true, rows: 6, onFocus: (event) => event.target.select() }),
+      ),
+      el(Button, { variant: 'secondary', onClick: reload }, __('Reload latest saved version', 'editorial-workflow-manager')),
+    );
+  };
+
+  const SidebarContent = ({ checklist, meta, post, conflict, manualReview }) => {
     const {
       items,
       isMarked,
@@ -1105,8 +1181,9 @@
     return el(
       PanelBody,
       { title: __('Checklist', 'editorial-workflow-manager'), initialOpen: true },
+      conflict && el(SaveRecovery, { error: conflict, manualReview }),
       el(PublicationPolicyNotice, { checklist, post }),
-      el(
+      !conflict && el(
         'div',
         { className: 'ediworman-checklist-status' },
         el(
@@ -1129,7 +1206,7 @@
         ),
       ),
       el(UnavailableChecksNotice),
-      needsRecheck &&
+      needsRecheck && !conflict &&
         el(
           Notice,
           { status: 'warning', isDismissible: false },
@@ -1189,7 +1266,7 @@
             el(CheckboxControl, {
               label,
               checked: isMarked(item),
-              disabled: needsRecheck,
+              disabled: needsRecheck || !!conflict,
               onChange: () => toggleItem(item),
             }),
             hasDetails &&
@@ -1438,7 +1515,9 @@
 
   const EditorialChecklistPlugin = () => {
 	const { meta, post, manualReview, automaticState, saveSucceeded, saveError } = useEditorState();
-	const { editPost } = useDispatch('core/editor');
+	const { editPost, lockPostSaving, unlockPostSaving, lockPostAutosaving, unlockPostAutosaving } = useDispatch('core/editor');
+	const { enableComplementaryArea } = useDispatch('core/interface');
+	const [conflict, setConflict] = useState(recoveryError);
 	const [savedAutomaticResults, setSavedAutomaticResults] = useState(
 	  checklistData.savedAutomaticResults,
 	);
@@ -1446,7 +1525,7 @@
 	// Core retains the attempted publication status after an unsuccessful save.
 	// Restore only the server-confirmed held status, without losing edited work.
 	useEffect(() => {
-	  if (!['ediworman_publication_blocked', 'ediworman_review_conflict'].includes(saveError?.code)) {
+	  if (saveError?.code !== 'ediworman_publication_blocked') {
 	    return;
 	  }
 	  const edits = {};
@@ -1459,6 +1538,25 @@
 	  }
 	  editPost(edits, { undoIgnore: true });
 	}, [saveError, editPost]);
+
+	useEffect(() => {
+	  onRecoveryError = setConflict;
+	  if (recoveryError) setConflict(recoveryError);
+	  return () => { onRecoveryError = null; };
+	}, []);
+
+	useEffect(() => {
+	  if (!conflict) return;
+	  const lock = 'ediworman-save-conflict';
+	  lockPostSaving(lock);
+	  lockPostAutosaving?.(lock);
+	  const scope = wp.editor.PluginSidebar ? 'core' : 'core/edit-post';
+	  enableComplementaryArea?.(scope, 'ediworman-checklist-plugin/ediworman-checklist-sidebar');
+	  return () => {
+	    unlockPostSaving(lock);
+	    unlockPostAutosaving?.(lock);
+	  };
+	}, [conflict, lockPostSaving, unlockPostSaving, lockPostAutosaving, unlockPostAutosaving, enableComplementaryArea]);
 
 	useEffect(() => {
 	  if (
@@ -1478,12 +1576,7 @@
 	    .catch(() => {});
 	}, [saveSucceeded]);
 
-	const savedReview = ['ediworman_publication_blocked', 'ediworman_review_conflict'].includes(saveError?.code) ? saveError.data?.review : null;
-	const checklist = useChecklist(
-	  savedReview ? { ...manualReview, saved: savedReview } : manualReview,
-	  automaticState,
-	  savedAutomaticResults,
-	);
+	const checklist = useChecklist(manualReview, automaticState, savedAutomaticResults);
 
     return el(
       Fragment,
@@ -1501,10 +1594,10 @@
           icon: 'yes-alt',
           className: 'ediworman-checklist-sidebar',
         },
-        el(SidebarContent, { checklist, meta, post }),
+        el(SidebarContent, { checklist, meta, post, conflict, manualReview }),
       ),
-      el(ChecklistStatusInfo, { checklist }),
-      el(ChecklistPrePublishPanel, { checklist, post }),
+      !conflict && el(ChecklistStatusInfo, { checklist }),
+      !conflict && el(ChecklistPrePublishPanel, { checklist, post }),
     );
   };
 

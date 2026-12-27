@@ -16,7 +16,25 @@ When checkmarks need rechecking, use **Recheck manual items** in Gutenberg, tick
 
 ## Failed attempts and recovery
 
-Failed attempts preserve submitted work without publishing. Draft and Pending statuses are retained; new posts and failed scheduled posts are held as Draft. Dates are preserved. Core REST returns HTTP 409 with code `ediworman_publication_blocked`, an actionable message, and `post_id`, `post_status`, and `missing_required` data. Refresh the post or save it as a draft, resolve the requirements, and try publication again.
+When requirements block publication, the submitted work is saved without publishing. Draft and Pending statuses are retained. New posts and failed scheduled posts are held as Draft. Dates are preserved. Core REST returns HTTP 409 with code `ediworman_publication_blocked`, an actionable message, and `post_id`, `post_status`, and `missing_required` data. Resolve the requirements and try publication again.
+
+### Concurrent editorial saves
+
+The editor sends the server's `save_base` token with saves to an existing post that has a mapped manual checklist. This token identifies the saved title, body, excerpt, publication status and dates, review state, and manual template definitions. The review's `base` still identifies the previous review record, and `version` identifies the content covered by the submitted review. An active review for an existing post needs all three. New posts have no previous saved-state token. For mapped manual checklists, REST clients update marks through `ediworman_manual_review`. Unchanged legacy metadata in an ordinary save is accepted, and existing records keep their checklist state.
+
+The editor keeps local edits when it detects a stale token. Use **Copy unsaved work** and **Reload latest saved version**, then reconcile the edits and recheck the checklist. A successful autosave that updates the parent can advance the editor's token. A revision-only autosave leaves the parent's token unchanged.
+
+| REST code | HTTP | Expected persistence |
+| --- | --- | --- |
+| `ediworman_review_conflict` | 409 | The controller did not write the submitted post or review. |
+| `ediworman_save_in_progress` | 409 | Another guarded request owns the post. The competing request did not write it. |
+| `ediworman_review_not_saved` | 422 | WordPress saved the content but could not confirm the requested review, for example after sanitizing markup. Block keeps an attempted first publication on hold. |
+| `ediworman_publication_blocked` | 409 | WordPress saved the post without publishing it. |
+| `ediworman_save_unavailable` | 503 | The response's `post_write` says whether the controller was prevented from starting or whether the outcome is uncertain. |
+
+The guard uses immediate MySQL or MariaDB named locks on WordPress's standard database connection, scoped to the site and post. The claim spans supported core REST writes, review persistence, and publication finalization. A live connection does not lose its claim to a timer. If another worker owns the claim, the request fails immediately. The owning connection releases the lock on cleanup or disconnect. Tokenless ordinary REST clients still serialize with guarded saves and can update the latest state after the claim is free. Parent-capable autosaves share the claim. Autosaves for other authors and posts already outside draft statuses normally write only a revision.
+
+Sites using a custom database drop-in need a compatible writer-lock implementation before using guarded saves. The plugin fails closed on unsupported database configurations. If WordPress reconnects during a database operation, it may retry a write before the next ownership check. In that case the editor may receive an uncertain save result. Non-REST writers, including classic saves, revision restores, cron, and direct database writes, are outside this lock. The server still checks final stored content before accepting a review and uses saved readiness to gate publication.
 
 Scheduled posts are checked both when scheduling and when their publication is due. If requirements change and fail at that time, the post becomes Draft and its publication event is cleared. Resolving requirements does not automatically publish it: an authorized user must publish or schedule it again.
 

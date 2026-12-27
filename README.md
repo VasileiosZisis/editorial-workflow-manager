@@ -4,7 +4,7 @@
 
 Editorial Workflow Manager helps editors and content teams create reusable checklists, track readiness, and follow a consistent pre-publish process directly inside the WordPress block editor.
 
-Current release: **2.2.0**
+Current release: **2.2.1**
 
 ## Technical highlights
 
@@ -62,6 +62,8 @@ Current release: **2.2.0**
 Open **Editorial Readiness** on the WordPress Dashboard and select a failed requirement count to see the affected posts. On a mapped post list, use **Failed requirement** with the usual search and filters. When the dashboard shows that some posts have yet to be calculated, use **Recalculate all readiness** on the post list to include them.
 
 After an edit to the title, body, or excerpt, **Recheck manual items** starts a fresh manual checklist. Check each item again and save the post. Existing marks from before 2.2.0 keep their status until the next covered edit.
+
+If another editor or tab saves first, Gutenberg preserves your unsaved edits and prevents a stale checklist save from overwriting the newer post. Use **Copy unsaved work** and **Reload latest saved version** in the checklist, then reconcile your edits and recheck the checklist before saving.
 
 ## Documentation and Roadmap
 

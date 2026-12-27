@@ -165,6 +165,7 @@ class EDIWORMAN_Editor_Assets {
 				'templateMode' => $template_mode,
 				'items'        => $items,
 				'manualReview' => ! empty( $items ) && $post_id > 0 ? EDIWORMAN_Manual_Review::get_state( $post, $template_data ) : null,
+				'postRestPath' => ! empty( $items ) && $post_id > 0 ? rest_get_route_for_post( $post ) : '',
 				'automaticRequirements' => $automatic_data['rules'],
 				'wordCountEntities'     => array_intersect( array_column( $automatic_data['rules'], 'key' ), array( EDIWORMAN_Automatic_Requirements::MINIMUM_WORD_COUNT, EDIWORMAN_Automatic_Requirements::MAXIMUM_WORD_COUNT ) ) ? EDIWORMAN_Automatic_Requirements::get_word_count_entities() : array(),
 				'taxonomyRestBases'     => $automatic_data['taxonomyRestBases'],

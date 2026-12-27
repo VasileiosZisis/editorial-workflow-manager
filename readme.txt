@@ -4,7 +4,7 @@ Tags: checklist, editorial workflow, gutenberg, publishing, content workflow
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -375,6 +375,11 @@ A compatibility metadata mirror is maintained for legacy support.
 
 == Changelog ==
 
+= 2.2.1 =
+* Reject stale editorial saves before they can overwrite a newer post or checklist.
+* Keep competing REST saves out while a checklist review or publication is being finalized.
+* Add editor recovery controls for copying unsaved work and opening the latest saved version.
+
 = 2.2.0 =
 
 * Added manual checklist reconfirmation after edits to the title, body, or excerpt.
@@ -469,6 +474,9 @@ A compatibility metadata mirror is maintained for legacy support.
 * Added an Editorial Readiness dashboard summary with links to filtered post lists.
 
 == Upgrade Notice ==
+
+= 2.2.1 =
+Fixes conflicting saves from multiple editor tabs. If you have an editor open during the update, preserve your unsaved edits and reload it before saving manual checklist changes.
 
 = 2.2.0 =
 
